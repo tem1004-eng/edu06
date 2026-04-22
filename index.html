@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>주일학교 출석부</title>
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#56ab2f">
+    <link rel="apple-touch-icon" href="icon.png">
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+    
+    <script src="https://accounts.google.com/gsi/client" async defer></script>
+    <script src="https://apis.google.com/js/api.js" async defer></script>
+
+    <style>
+        body { margin: 0; font-family: 'Noto Sans KR', sans-serif; background-color: #f4f7f6; display: flex; justify-content: center; }
+        #app-container { width: 100%; max-width: 480px; background-color: #fff; min-height: 100vh; position: relative; }
+        
+        .header { background: linear-gradient(135deg, #a8e063 0%, #56ab2f 100%); padding: 30px 20px 20px; color: white; text-align: center; border-bottom-left-radius: 20px; border-bottom-right-radius: 20px; }
+        .header h2 { margin: 0; font-size: 1.5em; font-weight: 700; }
+        .current-date-display { margin-top: 10px; font-size: 1.1em; font-weight: 500; background: rgba(255,255,255,0.2); display: inline-block; padding: 5px 15px; border-radius: 20px; cursor: pointer; }
+        
+        /* 구글 연동 버튼 */
+        .google-sync-btn { margin-top: 15px; background: white; color: #555; border: none; padding: 8px 15px; border-radius: 20px; font-size: 0.85em; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); }
+        .google-sync-btn img { width: 14px; height: 14px; }
+
+        /* 출석 리스트 */
+        .list-container { padding: 20px; padding-bottom: 90px; }
+        .attendance-summary { display: flex; justify-content: space-between; margin-bottom: 15px; font-weight: 700; color: #555; font-size: 0.9em; }
+        .student-card { background: #fff; border: 1px solid #eee; border-radius: 12px; padding: 15px; margin-bottom: 10px; display: flex; align-items: center; justify-content: space-between; }
+        .student-info { flex: 1; }
+        .student-name { font-weight: 700; color: #333; font-size: 1.1em; }
+        .status-badge { font-size: 0.8em; padding: 3px 8px; border-radius: 5px; margin-left: 5px; }
+        .badge-present { background: #e8f5e9; color: #2e7d32; }
+        .badge-absent { background: #ffebee; color: #c62828; }
+        
+        /* 모달 공통 */
+        .modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); z-index: 1000; justify-content: center; align-items: center; backdrop-filter: blur(3px); }
+        .modal-content { background: white; width: 85%; max-width: 350px; padding: 25px; border-radius: 20px; }
+        .modal-title { font-weight: 700; margin-bottom: 15px; text-align: center; font-size: 1.2em; }
+        
+        /* 입력 폼 (새 학생 등록) */
+        .input-group { margin-bottom: 15px; }
+        .input-group label { display: block; font-size: 0.85em; color: #777; margin-bottom: 5px; }
+        .input-group input { width: 100%; padding: 12px; border: 1px solid #ddd; border-radius: 10px; box-sizing: border-box; font-family: inherit; }
+        
+        /* 달력 */
+        .calendar-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; text-align: center; margin-bottom: 15px; }
+        .calendar-day-head { font-weight: 700; font-size: 0.8em; color: #999; padding: 5px 0; }
+        .calendar-day-head:first-child { color: #f44336; }
+        .calendar-cell { padding: 10px 0; border-radius: 8px; cursor: pointer; font-size: 0.9em; position: relative; height: 35px; display: flex; flex-direction: column; align-items: center; }
+        .calendar-cell.selected { background: #56ab2f; color: white; font-weight: 700; }
+        
+        /* 구글 캘린더 점 */
+        .event-dot { width: 5px; height: 5px; background-color: #4285F4; border-radius: 50%; margin-top: 2px; display: none; }
+        .has-event .event-dot { display: block; }
+        
+        /* 버튼 */
+        .btn-row { display: flex; gap: 10px; margin-top: 10px; }
+        .btn { flex: 1; padding: 12px; border: none; border-radius: 10px; font-weight: 700; cursor: pointer; }
+        .btn-primary { background: #56ab2f; color: white; }
+        .btn-secondary { background: #eee; color: #555; }
+        
+        /* 플로팅 액션 버튼 (+) */
+        .fab { position: fixed; bottom: 25px; right: 25px; width: 56px; height: 56px; background: #FF9800; color: white; border-radius: 50%; display: flex; justify-content: center; align-items: center; font-size: 24px; box-shadow: 0 4px 10px rgba(0,0,0,0.2); border: none; cursor: pointer; z-index: 100; }
+    </style>
+</head>
+<body>
+
+<div id="app-container">
+    <div class="header">
+        <h2>🌱 주일학교 출석부</h2>
+        <div class="current-date-display" id="dateDisplay" onclick="openCalendar()">2026-04-22 (수)</div>
+        <br>
+        <button class="google-sync-btn" onclick="handleAuthClick()">
+            <img src="https://upload.wikimedia.org/wikipedia/commons/c/c1/Google_%22G%22_logo.svg" alt="Google">
+            개인 캘린더 연동
+        </button>
+    </div>
+
+    <div class="list-container">
+        <div class="attendance-summary" id="attendanceSummary">
+            <span>참석: 0명</span> <span>결석: 0명</span>
+        </div>
+        <div id="studentList">
+            </div>
+    </div>
+    
+    <button class="fab" onclick="openAddModal()">+</button>
+</div>
+
+<div class="modal" id="addModal">
+    <div class="modal-content">
+        <div class="modal-title">새 학생 등록</div>
+        <div class="input-group">
+            <label>이름</label>
+            <input type="text" id="newName" placeholder="이름 입력">
+        </div>
+        <div class="input-group">
+            <label>전화번호</label>
+            <input type="tel" id="newPhone" placeholder="예: 010-1234-5678">
+        </div>
+        <div class="input-group">
+            <label>생년월일</label>
+            <input type="date" id="newBirth">
+        </div>
+        <div class="btn-row">
+            <button class="btn btn-primary" onclick="addStudent()">등록하기</button>
+            <button class="btn btn-secondary" onclick="closeModal('addModal')">취소</button>
+        </div>
+    </div>
+</div>
+
+<div class="modal" id="calendarModal">
+    <div class="modal-content">
+        <div class="modal-title">날짜 선택</div>
+        <div id="calendarMonthTitle" style="text-align: center; margin-bottom: 10px; font-weight: bold;"></div>
+        <div class="calendar-grid" id="calendarGrid"></div>
+        <div class="btn-row">
+            <button class="btn btn-secondary" style="width: 100%;" onclick="closeModal('calendarModal')">닫기</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    // ==========================================
+    // 💡 구글 캘린더 연동을 위한 클라이언트 ID (발급 후 여기에 넣으세요)
+    const CLIENT_ID = '여기에_클라이언트_ID를_넣으세요.apps.googleusercontent.com';
+    // ==========================================
+    
+    const DISCOVERY_DOC = 'https://www.googleapis.com/discovery/v1/apis/calendar/v3/rest';
+    const SCOPES = 'https://www.googleapis.com/auth/calendar.readonly';
+    let tokenClient;
+    let gapiInited = false;
+    let gisInited = false;
+    let googleEvents = []; 
+
+    // 1. 구글 API 초기화
+    function gapiLoaded() { gapi.load('client', initializeGapiClient); }
+    async function initializeGapiClient() {
+        await gapi.client.init({ discoveryDocs: [DISCOVERY_DOC] });
+        gapiInited = true;
+    }
+    function gisLoaded() {
+        tokenClient = google.accounts.oauth2.initTokenClient({ client_id: CLIENT_ID, scope: SCOPES, callback: '' });
+        gisInited = true;
+    }
+
+    // 2. 구글 연동 버튼 클릭
+    function handleAuthClick() {
+        if (!CLIENT_ID || CLIENT_ID.includes('여기에')) {
+            alert('구글 연동을 위해 코드 내에 CLIENT_ID를 먼저 설정해주세요!');
+            return;
+        }
+        tokenClient.callback = async (resp) => {
+            if (resp.error !== undefined) { throw (resp); }
+            alert('캘린더 연동이 완료되었습니다.');
+            await fetchGoogleEvents();
+        };
+        if (gapi.client.getToken() === null) { tokenClient.requestAccessToken({prompt: 'consent'}); } 
+        else { tokenClient.requestAccessToken({prompt: ''}); }
+    }
+
+    // 3. 구글 캘린더 일정 가져오기
+    async function fetchGoogleEvents() {
+        try {
+            const now = new Date();
+            const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
+            const endOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).toISOString();
+            
+            const response = await gapi.client.calendar.events.list({
+                'calendarId': 'primary', 'timeMin': startOfMonth, 'timeMax': endOfMonth,
+                'showDeleted': false, 'singleEvents': true, 'orderBy': 'startTime',
+            });
+            
+            googleEvents = response.result.items.map(e => e.start.date || e.start.dateTime.split('T')[0]);
+            
+            if(document.getElementById('calendarModal').style.display === 'flex') renderCalendar();
+        } catch (err) {
+            console.error('일정을 불러오는 중 에러 발생:', err);
+        }
+    }
+
+    // ==========================================
+    // 💡 출석부 기본 기능 로직
+    // ==========================================
+    
+    let students = JSON.parse(localStorage.getItem('ss_students_v3')) || [];
+    let attendance = JSON.parse(localStorage.getItem('ss_attendance_v3')) || {}; 
+    let currentSelectedDate = new Date().toISOString().split('T')[0];
+
+    // 달력 열기 및 그리기
+    function openCalendar() {
+        document.getElementById('calendarModal').style.display = 'flex';
+        renderCalendar();
+    }
+
+    function renderCalendar() {
+        const grid = document.getElementById('calendarGrid');
+        grid.innerHTML = '';
+        const dayHeads = ['일', '월', '화', '수', '목', '금', '토'];
+        dayHeads.forEach(d => grid.innerHTML += `<div class="calendar-day-head">${d}</div>`);
+
+        const now = new Date();
+        document.getElementById('calendarMonthTitle').innerText = `${now.getFullYear()}년 ${now.getMonth() + 1}월`;
+        const start = new Date(now.getFullYear(), now.getMonth(), 1);
+        const last = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+
+        for (let i = 0; i < start.getDay(); i++) grid.innerHTML += '<div></div>';
+
+        for (let d = 1; d <= last.getDate(); d++) {
+            const dateStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+            const isSelected = dateStr === currentSelectedDate;
+            const hasEvent = googleEvents.includes(dateStr);
+            
+            grid.innerHTML += `
+                <div class="calendar-cell ${isSelected ? 'selected' : ''} ${hasEvent ? 'has-event' : ''}" onclick="selectDate('${dateStr}')">
+                    ${d}
+                    <div class="event-dot"></div>
+                </div>`;
+        }
+    }
+
+    // 날짜 선택 시
+    function selectDate(dateStr) {
+        currentSelectedDate = dateStr;
+        const d = new Date(dateStr);
+        const week = ['일', '월', '화', '수', '목', '금', '토'];
+        document.getElementById('dateDisplay').innerText = `${dateStr} (${week[d.getDay()]})`;
+        closeModal('calendarModal');
+        renderList();
+    }
+
+    // 학생 목록 렌더링
+    function renderList() {
+        const listDiv = document.getElementById('studentList');
+        listDiv.innerHTML = '';
+        const dayData = attendance[currentSelectedDate] || {};
+        
+        let presentCount = 0;
+        let absentCount = 0;
+
+        students.sort((a,b) => a.name.localeCompare(b.name, 'ko'));
+
+        students.forEach((s) => {
+            const isPresent = dayData[s.id] || false;
+            isPresent ? presentCount++ : absentCount++;
+
+            listDiv.innerHTML += `
+                <div class="student-card">
+                    <div class="student-info">
+                        <span class="student-name">${s.name}</span>
+                        <span class="status-badge ${isPresent ? 'badge-present' : 'badge-absent'}">${isPresent ? '출석' : '결석'}</span>
+                    </div>
+                    <div class="quick-check">
+                        <input type="checkbox" style="width:22px; height:22px; accent-color: #56ab2f;" ${isPresent ? 'checked' : ''} onchange="toggleAttendance('${s.id}')">
+                    </div>
+                </div>
+            `;
+        });
+
+        document.getElementById('attendanceSummary').innerHTML = `<span>참석: ${presentCount}명</span> <span>결석: ${absentCount}명</span>`;
+    }
+
+    // 출석 체크 토글
+    function toggleAttendance(id) {
+        if (!attendance[currentSelectedDate]) attendance[currentSelectedDate] = {};
+        attendance[currentSelectedDate][id] = !attendance[currentSelectedDate][id];
+        localStorage.setItem('ss_attendance_v3', JSON.stringify(attendance));
+        renderList();
+    }
+
+    // 새 학생 등록 기능
+    function openAddModal() { document.getElementById('addModal').style.display = 'flex'; }
+    function closeModal(id) { document.getElementById(id).style.display = 'none'; }
+
+    function addStudent() {
+        const name = document.getElementById('newName').value.trim();
+        const phone = document.getElementById('newPhone').value;
+        const birth = document.getElementById('newBirth').value;
+        
+        if(!name) return alert('이름을 입력하세요');
+
+        const newStudent = { id: Date.now().toString(), name, phone, birth };
+        students.push(newStudent);
+        localStorage.setItem('ss_students_v3', JSON.stringify(students));
+        
+        document.getElementById('newName').value = '';
+        document.getElementById('newPhone').value = '';
+        document.getElementById('newBirth').value = '';
+        
+        closeModal('addModal');
+        renderList();
+    }
+
+    // 페이지 로드 시 초기화
+    window.onload = () => { 
+        gapiLoaded(); 
+        gisLoaded(); 
+        selectDate(currentSelectedDate); 
+    };
+</script>
+</body>
+</html>
